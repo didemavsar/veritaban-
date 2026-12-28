@@ -1,29 +1,64 @@
-# Veritabanı Yönetim Sistemleri Dersi — Proje Raporu
+# Avşar Palace Hotel — Otel Rezervasyon ve Konaklama Yönetim Sistemi
 
-Avşar Palace Hotel — Otel Rezervasyon ve Konaklama Yönetim Sistemi
+**Veritabanı Yönetim Sistemleri Dersi — Dönem Sonu Proje Raporu**
 
 | Bilgi | Değer |
 |---|---|
-| **Öğrenci** | Didem Avşar |
+| **Ders Adı** | Veritabanı Yönetim Sistemleri |
+| **Proje Başlığı** | Avşar Palace Hotel — Otel Rezervasyon ve Konaklama Yönetim Sistemi |
+| **Öğrenci Adı Soyadı** | Didem Avşar |
+| **Öğrenci Numarası** | `[Öğrenci Numaranızı Yazınız]` |
+| **Grup Numarası** | Bireysel Proje |
+| **Teslim Tarihi** | 29 Aralık 2026 |
 | **GitHub Deposu** | https://github.com/didemavsar/veritaban- |
-| **Backend / API** | Spring Boot 3.3.5 (Java 17), Spring Security + JWT, Spring Data JPA, `JdbcTemplate`, Swagger/OpenAPI |
-| **Veritabanı** | MySQL Server 8.0.45 (`InnoDB`, `utf8mb4_unicode_ci`) |
-| **Frontend** | HTML5, CSS3, JavaScript, Bootstrap 5, Chart.js |
-| **Bonus Özellikler** | Gerçek E-posta Bildirimi (Gmail SMTP) + Aylık Doluluk/Gelir Grafik Raporu (Chart.js) |
 
-## 1. Proje Özeti ve Mimari
+---
 
-Bu proje; oda, oda tipi, sezon fiyatı, misafir, personel, rezervasyon, konaklama, ek hizmet, ödeme, temizlik ve işlem geçmişi süreçlerini yöneten ilişkisel veritabanı tabanlı otomasyon sistemidir. En kritik kural olan **aynı odanın çakışan tarihlerde iki kez rezerve edilememesi**, uygulama kodunun yanında doğrudan veritabanı seviyesinde `BEFORE INSERT` / `BEFORE UPDATE` tetikleyicileri (`TRIGGER`) ile korunur.
+## Özet (Abstract)
 
-**Katmanlı Mimari:**
-- `entity`: 13 tabloya karşılık gelen JPA varlık sınıfları.
-- `repository`: CRUD ve `JOIN FETCH` sorguları için Spring Data JPA arayüzleri.
-- `dao` (`OtelProcedureDao`): `CALL sp_*`, `SELECT fn_*` ve `SELECT * FROM vw_*` çağrıları için `JdbcTemplate` katmanı.
-- `service`: İş mantığı (`AuthService`, `RezervasyonService`, `KonaklamaService`, `RaporService`, `AdminService`, `EmailService`).
-- `controller`: REST API uç noktaları (`AuthController`, `GenelController`, `MisafirController`, `ResepsiyonController`, `AdminController`).
-- `security`: Stateless JWT doğrulaması, `BCrypt` parola özetleme, `@EnableMethodSecurity` rol yetkilendirmesi.
-- `dto`: Entity'leri dışarı açmayan Java `record` nesneleri.
-- `exception`: `GlobalExceptionHandler` (`SQLSTATE 45000` hatalarını anlamlı mesajla `HTTP 409 Conflict` döndürür).
+Bu projede, bir otelin oda envanteri, sezonluk fiyatlandırma, misafir, personel, rezervasyon, konaklama, ek hizmet, ödeme, temizlik ve denetim süreçlerini uçtan uca yöneten ilişkisel veritabanı tabanlı bir rezervasyon ve konaklama yönetim sistemi (**Avşar Palace Hotel**) tasarlanmış ve geliştirilmiştir. Sistem; ilişkisel veritabanı olarak **MySQL 8.0 (`InnoDB`, `utf8mb4_unicode_ci`)**, arka uç uygulama katmanı olarak **Spring Boot 3.3.5 (Java 17)** ve kullanıcı arayüzü olarak **HTML5 / CSS3 / Bootstrap 5 / Chart.js** teknolojileri kullanılarak tek makine üzerinde katmanlı mimariyle hayata geçirilmiştir.
+
+Proje kapsamında yalnızca temel CRUD işlemleri değil; veri bütünlüğünü doğrudan veritabanı motoru seviyesinde koruyan ileri veritabanı mekanizmaları incelenmiş ve uygulanmıştır. Bu kapsamda Üçüncü Normal Form (3NF) ilkelerine uygun **13 ilişkisel tablo**, çakışan rezervasyonları engelleyen ve otomatik denetim kaydı (`islem_log`) tutan **10 tetikleyici (`TRIGGER`)**, sezonluk fiyat hesaplayan **1 fonksiyon (`FUNCTION`)**, check-in/check-out ve raporlama süreçlerini yürüten **5 saklı prosedür (`STORED PROCEDURE`)**, **2 görünüm (`VIEW`)**, `ROLLBACK` mekanizmalı **transaction** yönetimi ve sorgu performansını iyileştiren **6 özel B-Tree indeks** tasarlanmıştır.
+
+Gerçekleştirilen `EXPLAIN ANALYZE` ölçümlerinde, 200.000 satırlık rezervasyon tablosunda oda ve tarih aralığı sorgusu indekssiz **119 ms** sürerken bileşik indeks (`idx_rez_oda_tarih`) ile **0,45 ms**'ye (~264 kat hızlanma); 100.000 satırlık misafir tablosunda e-posta sorgusu **118 ms**'den **0,0376 ms**'ye (~3.138 kat hızlanma) inmiştir. Ayrıca REST API uç noktaları JWT ve BCrypt ile güvence altına alınmış, Swagger/OpenAPI 3.0 ve Postman koleksiyonu ile doğrulanmış; bonus özellik olarak asenkron Gmail SMTP bildirimi ve Chart.js grafik raporlaması eklenmiştir.
+
+---
+
+## 1. Giriş
+
+Konaklama sektöründe rezervasyon, oda durumu, dinamik sezon fiyatlandırması, ek hizmet tüketimi, ödeme ve temizlik süreçlerinin manuel veya birbiriyle bağlantısız araçlarla takip edilmesi; **çifte rezervasyon (overbooking)**, hatalı faturalandırma, eksik ödeme kaydı ve izlenebilirlik kaybı gibi kritik operasyonel problemlere yol açmaktadır. Özellikle aynı odaya aynı anda birden fazla kanaldan istek geldiğinde yalnızca arayüz veya uygulama katmanındaki doğrulamalar yarış durumlarına (race condition) karşı yetersiz kalabilmektedir.
+
+Bu projede **MySQL 8.0 (`InnoDB`)** tercih edilmesinin temel gerekçeleri; tam **ACID** transaction uyumluluğu, satır düzeyinde kilitleme (`FOR UPDATE`), gelişmiş `CHECK` kısıtları (8.0.16+), `TRIGGER`, `STORED PROCEDURE`, `FUNCTION` ve `VIEW` desteği ile `EXPLAIN ANALYZE` tabanlı gerçek zamanlı sorgu planı analiz imkânıdır. İlişkisel veritabanları bankacılık, e-ticaret, havayolu ve otel rezervasyon sistemleri gibi güçlü veri tutarlılığının zorunlu olduğu gerçek dünya alanlarında yaygın biçimde kullanılmaktadır.
+
+Bu çalışmada cevap aranan temel teknik sorular şunlardır:
+1. Çifte rezervasyon kuralı uygulama kodundan bağımsız olarak veritabanı seviyesinde nasıl garanti altına alınır?
+2. Eksik ödeme veya kısıt ihlali durumunda birden fazla tabloyu etkileyen check-out işlemi atomik olarak nasıl geri alınır (`ROLLBACK`)?
+3. Sezonluk fiyat değişimleri ve gelecekteki ek hizmet zamları, geçmiş konaklama faturalarını bozmadan nasıl modellenir?
+4. Büyük ölçekli tablolarda uygun B-Tree indeks tasarımı sorgu maliyetini ve yanıt süresini ne ölçüde düşürür?
+
+---
+
+## 2. Sistem Mimarisi
+
+Uygulama, sorumlulukların net biçimde ayrıldığı **3 katmanlı (İstemci – Uygulama/API – Veritabanı)** mimariye sahiptir. Mevcut kurulumda tüm bileşenler **tek makine / yerel ortam** üzerinde çalışmaktadır (`localhost:8080` ↔ `localhost:3306`); ancak durumsuz (stateless) JWT kimlik doğrulaması ve katmanlı REST API yapısı sayesinde sistem dağıtık/bulut ortamına kolayca taşınabilir niteliktedir.
+
+![Sistem Mimarisi Diyagramı](./mimari_diyagrami.svg)
+
+*Şekil 1. Avşar Palace Hotel katmanlı sistem mimarisi ve veri akış diyagramı — [`docs/mimari_diyagrami.svg`](./mimari_diyagrami.svg)*
+
+### 2.1. Katmanlar ve Kullanılan Protokoller
+- **İstemci Katmanı:** `index.html` (herkese açık arama/giriş/kayıt), `misafir.html`, `resepsiyon.html`, `yonetici.html`, Swagger UI ve Postman koleksiyonu. İletişim **HTTP/REST** protokolü üzerinden **JSON** veri formatı ve `Authorization: Bearer <JWT>` başlığı ile gerçekleştirilir.
+- **Uygulama / API Katmanı (Spring Boot 3.3.5, Java 17):**
+  - `security`: Stateless JWT doğrulaması (`JwtAuthFilter`, `JwtUtil`), `BCrypt` parola özetleme, `@EnableMethodSecurity` rol denetimi.
+  - `controller`: `AuthController`, `GenelController`, `MisafirController`, `ResepsiyonController`, `AdminController`.
+  - `service`: İş mantığı (`AuthService`, `RezervasyonService`, `KonaklamaService`, `RaporService`, `AdminService`, `@Async` çalışan `EmailService`).
+  - `repository` (Spring Data JPA, `ddl-auto: none`): 13 varlık sınıfı üzerinde CRUD ve `JOIN FETCH` sorguları.
+  - `dao` (`OtelProcedureDao` — `JdbcTemplate`): `CALL sp_*`, `SELECT fn_*` ve `SELECT * FROM vw_*` çağrıları.
+  - `dto` & `exception`: Entity'leri dışarı açmayan Java `record` nesneleri ve `SQLSTATE '45000'` hatalarını `HTTP 409 Conflict` olarak döndüren `GlobalExceptionHandler`.
+- **Veritabanı Katmanı (MySQL 8.0, `InnoDB`):** Spring Boot ile **JDBC/TCP (Port 3306)** üzerinden **HikariCP** bağlantı havuzu aracılığıyla haberleşir.
+- **Harici Bildirim Servisi:** Gmail SMTP (`smtp.gmail.com:587`) ile **SMTP / STARTTLS** protokolü üzerinden asenkron hoş geldin ve rezervasyon onay e-postaları gönderilir. Kimlik bilgileri `.gitignore` kapsamındaki `backend/application-local.yml` dosyasında tutulur.
+
+### 2.2. Rol ve Yetki Matrisi
 
 | Rol | Erişebildiği İşlemler |
 |---|---|
@@ -32,128 +67,164 @@ Bu proje; oda, oda tipi, sezon fiyatı, misafir, personel, rezervasyon, konaklam
 | `RESEPSIYON` | Bugünkü giriş/çıkış (`vw_bugun_giris_cikis`), bekleyen rezervasyon onayı (+e-posta), check-in, aktif konaklamalar, ek hizmet ekleme, tutar hesaplama, check-out (`sp_check_out`), oda durumları (`vw_oda_durumu`), temizlik tamamlama |
 | `YONETICI` | Tüm resepsiyon yetkileri + oda tipi, oda, sezon fiyatı, ek hizmet ve personel CRUD; aylık doluluk/gelir raporu (`sp_aylik_rapor` + Chart.js) ve `islem_log` inceleme |
 
-## 2. Veritabanı Tasarımı ve ER Diyagramı
+---
 
-SQL betikleri `database/` klasöründedir: `01_schema.sql`, `02_triggers.sql`, `03_procedures.sql`, `04_views.sql`, `05_indexes.sql`, `06_seed_data.sql`, `07_index_performance.sql` (sıralı çalıştırma: `00_hepsi.sql`).
+## 3. Veritabanı Tasarımı
+
+Veritabanı betikleri `database/` klasöründe modüler olarak sunulmuştur (`01_schema.sql` – `07_index_performance.sql`). Ayrıca tüm şema, tetikleyici, prosedür, görünüm, indeks ve örnek verileri tek seferde kuran bağımsız `08_tam_kurulum.sql` betiği hazırlanmıştır.
+
+### 3.1. Tablo Yapıları ve Kısıtlar (13 Tablo)
 
 | # | Tablo | Önemli Sütunlar ve Kısıtlar | Satır |
 |---|---|---|---|
 | 1 | `oda_tipi` | `id` (PK), `ad` (UNIQUE), `kapasite` (`>0`), `aciklama`, `temel_fiyat` (`>=0`) | 3 |
 | 2 | `oda` | `id` (PK), `oda_no` (UNIQUE), `kat`, `oda_tipi_id` (FK), `durum` (`bos`/`dolu`/`temizlikte`/`bakimda`) | 24 |
 | 3 | `sezon_fiyati` | `id` (PK), `oda_tipi_id` (FK), `baslangic_tarihi`, `bitis_tarihi` (`>=baslangic`), `gecelik_fiyat` (`>=0`) | 18 |
-| 4 | `misafir` | `id` (PK), `ad`, `soyad`, `kimlik_no` (UNIQUE), `telefon`, `eposta` (UNIQUE), `dogum_tarihi` | 51 |
+| 4 | `misafir` | `id` (PK), `ad`, `soyad`, `kimlik_no` (UNIQUE), `telefon`, `eposta` (UNIQUE), `dogum_tarihi` | 50 |
 | 5 | `personel` | `id` (PK), `ad`, `soyad`, `gorev` (`resepsiyon`/`kat_gorevlisi`/`yonetici`), `ise_giris_tarihi` | 8 |
-| 6 | `kullanici` | `id` (PK), `kullanici_adi` (UNIQUE), `sifre_hash`, `rol` (`MISAFIR`/`RESEPSIYON`/`YONETICI`), `misafir_id` (FK NULL), `personel_id` (FK NULL), `aktif` | 4 |
-| 7 | `rezervasyon` | `id` (PK), `misafir_id` (FK), `oda_id` (FK), `giris_tarihi`, `cikis_tarihi` (`>giris`), `kisi_sayisi` (`>0`), `durum` (`beklemede`/`onayli`/`iptal`/`tamamlandi`), `olusturma_tarihi` | 509 |
+| 6 | `kullanici` | `id` (PK), `kullanici_adi` (UNIQUE), `sifre_hash`, `rol` (`MISAFIR`/`RESEPSIYON`/`YONETICI`), `misafir_id` (FK NULL), `personel_id` (FK NULL), `aktif` | 3+ |
+| 7 | `rezervasyon` | `id` (PK), `misafir_id` (FK), `oda_id` (FK), `giris_tarihi`, `cikis_tarihi` (`>giris`), `kisi_sayisi` (`>0`), `durum` (`beklemede`/`onayli`/`iptal`/`tamamlandi`), `olusturma_tarihi` | 507 |
 | 8 | `konaklama` | `id` (PK), `rezervasyon_id` (FK UNIQUE), `gercek_giris`, `gercek_cikis` (NULL), `personel_id` (FK) | 359 |
 | 9 | `ek_hizmet` | `id` (PK), `ad` (UNIQUE), `birim_fiyat` (`>=0`) | 6 |
 | 10 | `konaklama_hizmeti` | `id` (PK), `konaklama_id` (FK), `ek_hizmet_id` (FK), `adet` (`>0`), `birim_fiyat` (`>=0`, snapshot), `tarih` | 358 |
-| 11 | `odeme` | `id` (PK), `konaklama_id` (FK), `tutar` (`>0`), `odeme_turu` (`nakit`/`kart`), `tarih` | 355 |
+| 11 | `odeme` | `id` (PK), `konaklama_id` (FK), `tutar` (`>0`), `odeme_turu` (`nakit`/`kart`), `tarih` | 354 |
 | 12 | `temizlik_kaydi` | `id` (PK), `oda_id` (FK), `personel_id` (FK), `tarih`, `durum` (`planlandi`/`tamamlandi`) | 23 |
-| 13 | `islem_log` | `id` (PK), `tablo_adi`, `islem_turu` (`INSERT`/`UPDATE`/`DELETE`), `kayit_id`, `detay`, `islem_zamani` | 866 |
-
-Örnek veri şartı: En az 20 oda (**24**), 50 misafir (**51**) ve 200 rezervasyon (**509**) şartı fazlasıyla sağlanmıştır.
+| 13 | `islem_log` | `id` (PK), `tablo_adi`, `islem_turu` (`INSERT`/`UPDATE`/`DELETE`), `kayit_id`, `detay`, `islem_zamani` | 861 |
 
 ![ER Diyagramı](./er_diyagrami.svg)
 
-*Şekil 1. Avşar Palace Hotel ER Diyagramı (3NF, 13 Tablo) — [`docs/er_diyagrami.svg`](./er_diyagrami.svg)*
+*Şekil 2. Avşar Palace Hotel ER diyagramı (3NF, 13 tablo) — [`docs/er_diyagrami.svg`](./er_diyagrami.svg)*
 
-## 3. Normalizasyon Analizi (1NF → 2NF → 3NF)
+### 3.2. Normalizasyon Analizi (1NF → 2NF → 3NF) ve Tasarım Gerekçeleri
+- **1NF:** Tüm sütunlar atomiktir; virgülle ayrılmış liste veya tekrarlayan sütun grupları (`hizmet_1`, `odeme_1` vb.) yoktur. Her tabloda `id INT AUTO_INCREMENT` birincil anahtar bulunur.
+- **2NF:** Tek sütunlu yapay birincil anahtar (surrogate key) kullanıldığından kısmi fonksiyonel bağımlılık oluşamaz; `konaklama ↔ ek_hizmet` çoka-çok ilişkisi `konaklama_hizmeti` ara tablosuyla çözülmüştür.
+- **3NF:** Geçişli bağımlılık yoktur. Oda kapasitesi/açıklaması/temel fiyat `oda_tipi` tablosunda, dönemsel fiyatlar `sezon_fiyati` tablosunda, kimlik doğrulama alanları özlük bilgilerinden ayrı `kullanici` tablosundadır. Rezervasyon toplam tutarı sütun olarak saklanmak yerine `fn_rezervasyon_tutari` ile dinamik hesaplanır.
+- **Tarihsel Fiyat Anlık Görüntüsü (`konaklama_hizmeti.birim_fiyat`):** Geçişli bağımlılık veya gereksiz tekrar değildir; `ek_hizmet.birim_fiyat` zamlandığında geçmiş konaklama faturalarının ve gelir raporlarının değişmemesi için hizmetin eklendiği andaki fiyat snapshot olarak saklanır.
+- **Partition / Sharding Değerlendirmesi:** Mevcut veri hacminde (onlarca oda, yüzlerce/binlerce rezervasyon) tek sunucu ve B-Tree indeksleme yeterli olduğundan aktif partitioning/sharding uygulanmamıştır. Çok şubeli/yıllar süren büyük ölçekte `rezervasyon` ve `islem_log` tabloları `RANGE (YEAR(giris_tarihi))` / `islem_zamani` ile bölümlendirilebilir (partitioning).
 
-- **1NF:** Tüm sütunlar atomiktir; virgülle ayrılmış liste veya tekrarlayan sütun grubu (ör. `hizmet_1`, `hizmet_2`, `odeme_1`) yoktur. Her tabloda `id INT AUTO_INCREMENT` PK bulunur.
-- **2NF:** Tek sütunlu birincil anahtar (surrogate key) kullanıldığından kısmi fonksiyonel bağımlılık oluşamaz; `konaklama ↔ ek_hizmet` çoka-çok ilişkisi `konaklama_hizmeti` ara tablosuyla çözülmüştür.
-- **3NF:** Geçişli bağımlılık yoktur; kapasite/açıklama/temel fiyat `oda_tipi` tablosunda, sezonluk fiyatlar `sezon_fiyati` tablosunda, kimlik doğrulama alanları özlük bilgilerinden ayrı `kullanici` tablosundadır. Rezervasyon toplam tutarı sütunda tutulmak yerine `fn_rezervasyon_tutari` ile dinamik hesaplanır.
-- **Tarihsel Snapshot (`konaklama_hizmeti.birim_fiyat`):** Geçişli bağımlılık değildir; `ek_hizmet.birim_fiyat` zamlandığında geçmiş konaklamaların fatura ve gelir tutarlarının değişmemesi için hizmetin eklendiği andaki fiyat anlık görüntüsü (price snapshot) olarak saklanır.
+### 3.3. Tetikleyiciler, Fonksiyon, Saklı Prosedürler ve Görünümler
 
-## 4. Zorunlu Veritabanı Nesneleri
+**Tetikleyiciler (`02_triggers.sql` — 10 adet):**
+- `trg_rezervasyon_cakisma_ins` / `trg_rezervasyon_cakisma_upd`: `cikis <= giris` veya aynı odada iptal edilmemiş çakışan tarih varsa `SQLSTATE '45000'` fırlatır.
+- `trg_konaklama_checkin` / `trg_konaklama_checkout`: Check-in sonrası odayı otomatik `'dolu'`, check-out sonrası odayı `'temizlikte'` ve rezervasyonu `'tamamlandi'` yapar.
+- `trg_log_rezervasyon_{ins,upd,del}` ve `trg_log_odeme_{ins,upd,del}`: Değişiklikleri otomatik olarak `islem_log` tablosuna kaydeder.
 
-**4.1. Tetikleyiciler (`02_triggers.sql` — 10 Adet)**
+**Fonksiyon ve Saklı Prosedürler (`03_procedures.sql`):**
+- `fn_rezervasyon_tutari(p_oda_id, p_giris, p_cikis)`: Giriş–çıkış arasındaki her gece için ilgili `sezon_fiyati` (yoksa `temel_fiyat`) toplamını döndürür.
+- `sp_bos_odalar(p_giris, p_cikis, p_oda_tipi_id)`: Bakımda olmayan ve çakışmayan odaları sezon toplam fiyatıyla listeler.
+- `sp_konaklama_tutari(p_konaklama_id)`: Oda tutarı, ek hizmetler, önceki ödemeler ve kalan tutar özetini döndürür.
+- `sp_aylik_rapor(p_yil, p_ay)`: Oda tipi bazında ve `GENEL TOPLAM` satırında doluluk oranı ve gelir raporu üretir.
+- `sp_check_in(p_rezervasyon_id, p_personel_id)`: Tarih/durum doğrulamasından sonra transaction içinde konaklama oluşturur.
+- `sp_check_out(p_konaklama_id, p_odeme_turu, p_tutar)`: `DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;` bloğu içinde satırı `FOR UPDATE` ile kilitler, `gercek_cikis = NOW()` günceller ve ödemeyi ekler. Eksik tutarda (`p_tutar < v_kalan`) `SQLSTATE '45000'` fırlatılarak tüm değişiklikler `ROLLBACK` edilir.
 
-| Tetikleyici | Olay | İşlev |
-|---|---|---|
-| `trg_rezervasyon_cakisma_ins` | `BEFORE INSERT ON rezervasyon` | `cikis <= giris` veya aynı odada iptal edilmemiş çakışan tarih varsa `SQLSTATE '45000'` fırlatır. |
-| `trg_rezervasyon_cakisma_upd` | `BEFORE UPDATE ON rezervasyon` | Kendi satırı (`r.id <> NEW.id`) hariç tarih çakışmasını engeller. |
-| `trg_konaklama_checkin` | `AFTER INSERT ON konaklama` | Check-in sonrası odayı otomatik `'dolu'` yapar. |
-| `trg_konaklama_checkout` | `AFTER UPDATE ON konaklama` | `gercek_cikis` `NULL` → dolu olduğunda odayı `'temizlikte'`, rezervasyonu `'tamamlandi'` yapar. |
-| `trg_log_rezervasyon_{ins,upd,del}` | `AFTER INSERT/UPDATE/DELETE ON rezervasyon` | Eski/yeni detayları `islem_log` tablosuna yazar. |
-| `trg_log_odeme_{ins,upd,del}` | `AFTER INSERT/UPDATE/DELETE ON odeme` | Ödeme ekleme, güncelleme ve silme kayıtlarını `islem_log` tablosuna yazar. |
+**Görünümler (`04_views.sql`):** `vw_bugun_giris_cikis` (`UNION ALL`) ve `vw_oda_durumu`.
 
-**4.2. Fonksiyon ve Saklı Prosedürler (`03_procedures.sql`)**
+### 3.4. İndeksleme ve `EXPLAIN ANALYZE` Performans Analizi
 
-| Nesne | Tür | Açıklama |
-|---|---|---|
-| `fn_rezervasyon_tutari(p_oda_id, p_giris, p_cikis)` | Function | Giriş (dahil) – çıkış (hariç) arasındaki her gece için ilgili `sezon_fiyati` (yoksa `oda_tipi.temel_fiyat`) toplamını döndürür. |
-| `sp_bos_odalar(p_giris, p_cikis, p_oda_tipi_id)` | Procedure | Bakımda olmayan ve aralıkta çakışan rezervasyonu bulunmayan odaları sezon toplam fiyatıyla listeler. |
-| `sp_konaklama_tutari(p_konaklama_id)` | Procedure | Oda tutarı + ek hizmetler + önceki ödemeler + kalan tutar özetini döndürür. |
-| `sp_aylik_rapor(p_yil, p_ay)` | Procedure | Oda tipi bazında ve `GENEL TOPLAM` satırında `toplam_oda`, `satilan_gece`, `kapasite_gece`, `doluluk_orani (%)`, `gelir` üretir. |
-| `sp_check_in(p_rezervasyon_id, p_personel_id)` | Procedure | Tarih ve durum kontrolünden sonra transaction içinde `konaklama` oluşturur, rezervasyonu `'onayli'` yapar. |
-| `sp_check_out(p_konaklama_id, p_odeme_turu, p_tutar)` | Procedure | Transaction içinde konaklamayı kapatır, ödemeyi ekler, eksik tutar kontrolü yapar, odayı `'temizlikte'` yapar. |
-
-**4.3. Görünümler (`04_views.sql`)**
-- `vw_bugun_giris_cikis`: `UNION ALL` ile bugün giriş yapacak (`GIRIS`) ve çıkış yapacak açık konaklamaları (`CIKIS`) listeler.
-- `vw_oda_durumu`: Oda bazında güncel durum, son tamamlanan temizlik tarihi ve aktif konaklayan misafir adını getirir.
-
-**4.4. Transaction ve `ROLLBACK` Mekanizması (`sp_check_out`)**
-`DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;` tanımlıdır: (1) `START TRANSACTION` ile işlem başlatılır, konaklama satırı `FOR UPDATE` ile kilitlenir. (2) `konaklama.gercek_cikis = NOW()` güncellenir (tetikleyici odayı `'temizlikte'`, rezervasyonu `'tamamlandi'` yapar). (3) `odeme` tablosuna kayıt eklenir (`tutar <= 0` veya geçersiz türde `CHECK` hatası). (4) `p_tutar < v_kalan` ise `SQLSTATE '45000'` (`Odeme tutari eksik: kalan X`) fırlatılır. (5) `EXIT HANDLER` devreye girerek güncelleme, tetikleyici etkileri ve ödeme ekleme işlemini tamamen `ROLLBACK` eder.
-
-## 5. İndeksleme ve Performans Karşılaştırması
-
-**5.1. Tanımlı İndeksler (`05_indexes.sql`)**
-
-| Tablo | İndeks Adı | Sütunlar | Kullanım Amacı |
-|---|---|---|---|
-| `rezervasyon` | `idx_rez_oda_tarih` | `(oda_id, giris_tarihi, cikis_tarihi)` | Çakışma kontrolü ve boş oda sorguları |
-| `rezervasyon` | `idx_rez_giris` | `(giris_tarihi)` | Günlük giriş listesi ve aylık rapor |
-| `rezervasyon` | `idx_rez_cikis` | `(cikis_tarihi)` | Günlük çıkış listesi ve aylık rapor |
-| `rezervasyon` | `idx_rez_misafir_durum` | `(misafir_id, durum)` | Misafirin rezervasyon geçmişi |
-| `odeme` | `idx_odeme_tarih` | `(tarih)` | Aylık gelir raporu |
-| `sezon_fiyati` | `idx_sezon_tip_tarih` | `(oda_tipi_id, baslangic_tarihi, bitis_tarihi)` | Gece bazlı sezon fiyatı araması |
-| `oda` | *(UNIQUE otomatik)* | `(oda_no)` | Oda numarasına göre hızlı erişim |
-| `misafir` | *(UNIQUE otomatik)* | `(eposta)` | E-posta ile misafir arama ve benzersizlik |
-
-**5.2. Gerçek `EXPLAIN ANALYZE` Ölçümü (`07_index_performance.sql`)** — Ortam: MySQL Server 8.0.45, Windows. Ana tablolar etkilenmeden **200.000** satırlık `rezervasyon_perf` ve **100.000** satırlık `misafir_perf` oluşturularak `ANALYZE TABLE` sonrası indeks öncesi/sonrası ölçülmüştür.
+Tanımlı indeksler (`05_indexes.sql`): `idx_rez_oda_tarih (oda_id, giris_tarihi, cikis_tarihi)`, `idx_rez_giris (giris_tarihi)`, `idx_rez_cikis (cikis_tarihi)`, `idx_rez_misafir_durum (misafir_id, durum)`, `idx_odeme_tarih (tarih)`, `idx_sezon_tip_tarih (oda_tipi_id, baslangic_tarihi, bitis_tarihi)` + `UNIQUE` indeksler (`oda.oda_no`, `misafir.eposta`).
 
 | Test Sorgusu | Boyut | İndekssiz Erişim | İndeksli Erişim | İndekssiz | İndeksli | Cost | Hızlanma |
 |---|---|---|---|---|---|---|---|
-| **Sorgu 1:** Oda + tarih + durum | 200.000 | `Table scan` | `Index range scan` (`idx_perf_rez_oda_tarih`) | **119 ms** | **0,45 ms** | `20130`→`390` | **~264 kat** (%99,62 azalma) |
-| **Sorgu 2:** E-posta ile misafir | 100.000 | `Table scan` | `Index lookup` (`idx_perf_misafir_eposta`) | **118 ms** | **0,0376 ms** | `9676`→`0.35` | **~3.138 kat** (%99,97 azalma) |
+| **Sorgu 1:** Oda + tarih + durum | 200.000 | `Table scan` | `Index range scan` (`idx_perf_rez_oda_tarih`) | **119 ms** | **0,45 ms** | `20130`→`390` | **~264 kat** (%99,62↓) |
+| **Sorgu 2:** E-posta ile misafir | 100.000 | `Table scan` | `Index lookup` (`idx_perf_misafir_eposta`) | **118 ms** | **0,0376 ms** | `9676`→`0.35` | **~3.138 kat** (%99,97↓) |
 
-Birebir `EXPLAIN ANALYZE` çıktıları:
+---
 
-```text
-Sorgu 1 — İndekssiz:
--> Filter: ((rezervasyon_perf.oda_id = 42) and (rezervasyon_perf.durum <> 'iptal') and (rezervasyon_perf.giris_tarihi < DATE'2025-07-10') and (rezervasyon_perf.cikis_tarihi > DATE'2025-07-05'))  (cost=20130 rows=1996) (actual time=119..119 rows=0 loops=1)
-    -> Table scan on rezervasyon_perf  (cost=20130 rows=199614) (actual time=0.207..105 rows=200000 loops=1)
+## 4. Uygulama ve Kurulum
 
-Sorgu 1 — İndeksli (idx_perf_rez_oda_tarih):
--> Filter: (rezervasyon_perf.durum <> 'iptal')  (cost=390 rows=260) (actual time=0.45..0.45 rows=0 loops=1)
-    -> Index range scan on rezervasyon_perf using idx_perf_rez_oda_tarih over (oda_id = 42 AND giris_tarihi < '2025-07-10'), with index condition: ((rezervasyon_perf.oda_id = 42) and (rezervasyon_perf.giris_tarihi < DATE'2025-07-10') and (rezervasyon_perf.cikis_tarihi > DATE'2025-07-05'))  (cost=390 rows=867) (actual time=0.198..0.198 rows=0 loops=1)
+### 4.1. Kullanılan Yazılımlar ve Sürümler
 
-Sorgu 2 — İndekssiz:
--> Filter: (misafir_perf.eposta = 'misafir87654@ornek.com')  (cost=9676 rows=9556) (actual time=103..118 rows=1 loops=1)
-    -> Table scan on misafir_perf  (cost=9676 rows=95555) (actual time=0.11..85.1 rows=100000 loops=1)
+| Bileşen | Teknoloji / Sürüm |
+|---|---|
+| İşletim Sistemi | Windows 10 / 11 (x64) |
+| JDK | Oracle Java 17 (17.0.12 LTS) |
+| Backend Çerçevesi | Spring Boot 3.3.5 (Web, Data JPA, Security, Validation, Mail) |
+| Derleme Aracı | Apache Maven Wrapper (`mvnw.cmd` / Maven 3.9.x) |
+| Veritabanı | MySQL Server 8.0.44 (`InnoDB`, `utf8mb4_unicode_ci`) & MySQL Workbench 8.0 |
+| Kimlik Doğrulama | JJWT 0.12.6 (`HS256`) + BCrypt |
+| API Dokümantasyonu | Springdoc OpenAPI / Swagger UI 2.6.0 & Postman v2.1.0 |
+| Arayüz | HTML5, CSS3, JavaScript (Fetch API), Bootstrap 5, Chart.js |
 
-Sorgu 2 — İndeksli (idx_perf_misafir_eposta):
--> Index lookup on misafir_perf using idx_perf_misafir_eposta (eposta='misafir87654@ornek.com')  (cost=0.35 rows=1) (actual time=0.0356..0.0376 rows=1 loops=1)
+### 4.2. Adım Adım Kurulum
+
+**1. Depoyu Klonlama:**
+```bash
+git clone https://github.com/didemavsar/veritaban-.git
+cd veritaban-
 ```
 
-## 6. Test Senaryoları ve Doğrulanan Sonuçlar
+**2. Veritabanının Oluşturulması (MySQL 8.0.16+):**
+```powershell
+cd database
+mysql -u root -p --default-character-set=utf8mb4 < 08_tam_kurulum.sql
+```
+*(Alternatif: `01_schema.sql` – `06_seed_data.sql` betikleri `00_hepsi.sql` ile sırasıyla veya MySQL Workbench üzerinden çalıştırılabilir.)*
 
-Tüm REST API testleri Postman koleksiyonu ([`docs/postman_collection.json`](./postman_collection.json)) ve canlı PowerShell/MySQL koşularıyla doğrulanmıştır.
+**3. Yapılandırma (`backend/application-local.yml` — `.gitignore` içindedir):**
+```yaml
+spring:
+  datasource:
+    username: root
+    password: "MYSQL_SIFRENIZ"
+  mail:
+    username: "sizinadresiniz@gmail.com"
+    password: "16-haneli-google-uygulama-sifresi"
+```
+*(E-posta alanı boş bırakılsa dahi uygulama hatasız açılır; yalnızca e-posta gönderimi atlanıp loglanır.)*
 
-| # | Senaryo | İstek / İşlem | Beklenen Sonuç | Gerçekleşen Sonuç |
-|---|---|---|---|---|
-| 1 | Misafir kaydı + hoş geldin e-postası | `POST /api/auth/register` | `201 Created`, JWT + e-posta | Başarılı; Gmail gelen kutusuna ulaştı |
-| 2 | JWT giriş ve rol kontrolü | `POST /api/auth/login` + `GET /api/admin/rapor/aylik` (misafir token) | Giriş `200`, yetkisiz `403 Forbidden` | Başarılı (`admin=200`, `misafir=403`) |
-| 3 | Sezon fiyatlı boş oda (`sp_bos_odalar`) | `GET /api/odalar/bos?giris=...&cikis=...` | Yılbaşı sezon fiyatlı boş odalar | Başarılı (standart 3 gece `7.200,00 TL`, deluxe `11.700,00 TL`) |
-| 4 | Çakışma engeli (`TRIGGER`) | Aynı oda/tarihe 2. `POST /api/rezervasyonlar` | `SQLSTATE 45000` → `409 Conflict` | Başarılı (`"Bu oda secilen tarihlerde zaten rezerve edilmis"`) |
-| 5 | Onay + onay e-postası (Bonus) | `PUT /api/resepsiyon/rezervasyonlar/{id}/onayla` | Durum `onayli`, `islem_log` + mail | Başarılı; onay maili Gmail gelen kutusuna ulaştı |
-| 6 | Check-in (`sp_check_in` + `TRIGGER`) | `POST /api/resepsiyon/checkin/{rezervasyonId}` | `konaklama` eklenir, oda `'dolu'` | Başarılı |
-| 7 | Eksik ödemeli check-out (`ROLLBACK`) | `POST /api/resepsiyon/konaklamalar/358/checkout` (`tutar=1`) | `409 Conflict`, tam `ROLLBACK` | Başarılı (`"Odeme tutari eksik: kalan 4600.00"`; aktif sayısı `5` kaldı, `1 TL` kaydedilmedi) |
-| 8 | Tam ödemeli check-out + log | `POST /api/resepsiyon/konaklamalar/358/checkout` (`tutar=4600`) | `200 OK`, oda `'temizlikte'`, rez `'tamamlandi'`, `islem_log` | Başarılı (`odeme` tek satır: `4600.00 TL kart`) |
-| 9 | Aylık rapor (`sp_aylik_rapor`) | `GET /api/admin/rapor/aylik?yil=2026&ay=12` | 3 oda tipi + `GENEL TOPLAM` + Chart.js | Başarılı (`24 oda, 141/744 gece, %18,95, 294.750,00 TL`) |
+**4. Derleme ve Çalıştırma:**
+```powershell
+cd backend
+.\mvnw.cmd -DskipTests package
+java -jar target\otel-rezervasyon-1.0.0.jar
+```
 
-## 7. Bonus Özellikler (+10 Puan)
+**5. Erişim ve Demo Hesapları:**
+- Web Arayüzü: `http://localhost:8080` | Swagger UI: `http://localhost:8080/swagger-ui.html`
+- Yönetici: `admin` / `admin123` (`Didem Avşar`) | Resepsiyon: `resepsiyon` / `resepsiyon123` | Misafir: `misafir` / `misafir123`
 
-1. **Gerçek E-posta Bildirimi:** `spring-boot-starter-mail` ve asenkron `@Async` çalışan `EmailService` ile misafir kaydında ve rezervasyon onayında Gmail SMTP üzerinden gerçek e-posta gönderilir. SMTP kimlik bilgileri `.gitignore` kapsamındaki `backend/application-local.yml` dosyasında tutulur; GitHub'a gönderilmez.
-2. **Raporların Grafikle Gösterimi:** Yönetici panelindeki aylık rapor verileri **Chart.js** ile oda tipi bazında **Doluluk Oranı (%)** ve **Gelir Dağılımı (TL)** çubuk grafikleri olarak görselleştirilir.
+### 4.3. Doğrulanan Test Senaryoları
+
+| # | Senaryo | İstek / İşlem | Gerçekleşen Sonuç |
+|---|---|---|---|
+| 1 | Misafir kaydı + hoş geldin maili | `POST /api/auth/register` | `201 Created`, JWT token + `@Async` SMTP gönderimi |
+| 2 | JWT giriş ve rol kontrolü | `POST /api/auth/login` + `GET /api/admin/rapor/aylik` | `admin=200 OK` (`Didem Avşar`), `misafir=403 Forbidden` |
+| 3 | Sezon fiyatlı boş oda (`sp_bos_odalar`) | `GET /api/odalar/bos?giris=2027-01-01&cikis=2027-01-04` | `18` boş oda, standart 3 gece `7.200,00 TL` |
+| 4 | Çakışma engeli (`TRIGGER`) | Aynı oda/tarihe 2. `POST /api/rezervasyonlar` | `SQLSTATE 45000` → `409 Conflict` |
+| 5 | Rezervasyon onayı + onay maili | `PUT /api/resepsiyon/rezervasyonlar/{id}/onayla` | Durum `onayli`, `islem_log` kaydı + onay maili |
+| 6 | Check-in (`sp_check_in` + `TRIGGER`) | `POST /api/resepsiyon/checkin/{rezervasyonId}` | `konaklama` eklendi, oda `'dolu'` |
+| 7 | Eksik ödemeli check-out (`ROLLBACK`) | `POST /api/resepsiyon/konaklamalar/{id}/checkout` (`tutar=1`) | `409 Conflict`, tam `ROLLBACK`, ödeme kaydedilmedi |
+| 8 | Tam ödemeli check-out + log | `POST /api/resepsiyon/konaklamalar/{id}/checkout` | `200 OK`, oda `'temizlikte'`, rez `'tamamlandi'` |
+| 9 | Aylık doluluk/gelir raporu (`sp_aylik_rapor`) | `GET /api/admin/rapor/aylik?yil=2026&ay=12` | `24 oda, 136 gece, %18,28, 423.050,00 TL` + Chart.js |
+
+---
+
+## 5. Sonuç ve Değerlendirme
+
+Bu proje ile klasik CRUD yapısının ötesine geçilerek, ilişkisel veritabanı motorunun sağladığı iş kuralı koruma, işlem güvenliği ve performans araçları gerçekçi bir otel otomasyon senaryosunda uçtan uca uygulanmıştır.
+
+- **Güçlü Yönler:** Çifte rezervasyon kontrolü ve denetim loglarının doğrudan veritabanı tetikleyicileriyle garanti edilmesi; eksik ödemede atomik `ROLLBACK`; fiyat snapshot yaklaşımıyla geçmiş fatura bütünlüğü; JWT/BCrypt güvenlik katmanı; Swagger ve Postman ile doğrulanabilir REST API; `EXPLAIN ANALYZE` ile kanıtlanmış yüksek indeks hızlanması.
+- **Sınırlılıklar / Zayıf Yönler:** Sistem şu an tek makine üzerinde yerel olarak çalışmaktadır; eşzamanlı yüksek trafik altında önbellek (cache) katmanı ve otomatik yedekleme/replika yapısı yoktur. Ayrıca çoklu oda rezervasyonu ve online ödeme ağ geçidi entegrasyonu mevcut kapsam dışındadır.
+- **Ölçeklenebilirlik ve Geliştirme Önerileri:** Durumsuz REST API ve katmanlı mimari sayesinde sistem Docker Compose ile konteynerleştirilip bulut ortamına taşınabilir. Gelecek sürümlerde sık sorgulanan boş oda/rapor sonuçları için **Redis** önbellek katmanı, büyük log tabloları için tarih bazlı **partitioning**, okuma replikaları ve geçmiş rezervasyon verileri üzerinden iptal/doluluk tahmini yapan bir **makine öğrenmesi (ML)** modülü entegre edilebilir.
+
+---
+
+## 6. Akademik Kaynakça
+
+[1] E. F. Codd, "A relational model of data for large shared data banks," *Communications of the ACM*, vol. 13, no. 6, pp. 377–387, Jun. 1970.
+
+[2] R. Elmasri and S. B. Navathe, *Fundamentals of Database Systems*, 7th ed. Boston, MA, USA: Pearson, 2016.
+
+[3] Oracle Corporation, *MySQL 8.0 Reference Manual*. [Online]. Available: https://dev.mysql.com/doc/refman/8.0/en/
+
+[4] VMware / Broadcom, *Spring Boot 3.3 Reference Documentation*. [Online]. Available: https://docs.spring.io/spring-boot/index.html
+
+[5] VMware / Broadcom, *Spring Security Reference Documentation*. [Online]. Available: https://docs.spring.io/spring-security/reference/
+
+[6] M. Jones, J. Bradley, and N. Sakimura, "JSON Web Token (JWT)," *RFC 7519*, Internet Engineering Task Force (IETF), May 2015. [Online]. Available: https://datatracker.ietf.org/doc/html/rfc7519
+
+[7] OpenAPI Initiative, *OpenAPI Specification v3.0.3*. [Online]. Available: https://spec.openapis.org/oas/v3.0.3.html
+
+[8] The Bootstrap Team, *Bootstrap 5.3 Documentation*. [Online]. Available: https://getbootstrap.com/docs/5.3/
+
+[9] Chart.js Contributors, *Chart.js Documentation*. [Online]. Available: https://www.chartjs.org/docs/latest/
